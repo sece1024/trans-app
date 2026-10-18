@@ -112,6 +112,14 @@ cd backend && pnpm run build
 cd backend && bun scripts/build.mjs --skip-frontend
 ```
 
+首次交叉编译需要目标平台的 Bun 运行时。构建脚本会自行下载并缓存它（默认先试 `registry.npmjs.org`，网络不稳定时自动回退 `registry.npmmirror.com`）。也可以手动指定 tarball 地址：
+
+```bash
+BUN_COMPILE_TARGET_TARBALL_URL=https://your-mirror/bun-linux-aarch64-1.4.3.tgz pnpm run build
+```
+
+缓存位于系统临时目录的 `transapp-bun-targets/<bun-version>/`，后续构建会直接复用。
+
 产物：
 
 ```

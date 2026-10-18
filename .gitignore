@@ -14,3 +14,4 @@ backend/dist/
 .DS_Store
 *.log
 coverage/
+*.bun-build

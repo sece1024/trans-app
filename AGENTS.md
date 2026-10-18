@@ -62,7 +62,7 @@ Runtime data at `process.cwd()/data/` (override with `DATA_DIR` env): `database.
 
 ## Build Order
 
-`pnpm run build` (backend) runs `scripts/build.mjs`, which builds the frontend first, then compiles both `darwin-arm64` and `linux-arm64` targets into `backend/dist/` (each = `trans` binary + copied `frontend/build/` as `public/`). Use `bun scripts/build.mjs --skip-frontend` to skip the frontend step (requires `frontend/build/` to already exist). Cross-compilation needs Bun >= 1.1.5.
+`pnpm run build` (backend) runs `scripts/build.mjs`, which builds the frontend first, then compiles both `darwin-arm64` and `linux-arm64` targets into `backend/dist/` (each = `trans` binary + copied `frontend/build/` as `public/`). Use `bun scripts/build.mjs --skip-frontend` to skip the frontend step (requires `frontend/build/` to already exist). Cross-compilation needs Bun >= 1.1.5. The script pre-downloads and caches the target-platform Bun runtime (falling back to npmmirror when npm registry is unreachable), so `bun build --compile` does not need to fetch it itself; override the tarball with `BUN_COMPILE_TARGET_TARBALL_URL` if needed.
 
 Production deploy (Raspberry Pi): `deploy/transapp.service` is a systemd unit; the binary expects its `public/` dir next to `process.execPath` and writes runtime data to `WorkingDirectory`.
 
