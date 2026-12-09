@@ -1,4 +1,4 @@
-const { fileUpload, fileDir: uploadDir, MAX_FILE_SIZE } = require('../config/multer');
+const { fileUpload, fileDir: uploadDir, MIN_UPLOAD_FREE_BYTES } = require('../config/multer');
 const FileService = require('../services/fileService');
 const { buildCrudRouter } = require('./crudRouter');
 
@@ -10,7 +10,7 @@ module.exports = buildCrudRouter({
   upload: fileUpload,
   uploadField: 'file',
   uploadDir,
-  maxSize: MAX_FILE_SIZE,
+  minFreeBytes: MIN_UPLOAD_FREE_BYTES,
   service: fileService,
   downloadPath: '/download/:filename',
   batchDelete: true,

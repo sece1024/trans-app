@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useToast } from '../context/ToastContext';
 import { api } from '../api/client';
-import { downloadFile, copyLink, pulseSuccess, formatFileSize, checkFileSize } from '../utils/uploadHelpers';
+import { downloadFile, copyLink, pulseSuccess, formatFileSize, checkDiskSpace } from '../utils/uploadHelpers';
 import { fileIcon } from '../utils/fileIcon';
 import useResourceList from '../hooks/useResourceList';
 import ResourceGrid from '../components/ResourceGrid';
@@ -61,19 +61,28 @@ function FileUpload() {
   const handleUpload = async () => {
     const file = fileInputRef.current;
     if (!file) { toast('请选择文件', 'error'); return; }
-    const sizeError = checkFileSize(file);
-    if (sizeError) { toast(sizeError, 'error'); return; }
-    const formData = new FormData();
-    formData.append('file', file);
     setIsLoading(true);
     try {
+      // 上传没有固定大小上限，只受磁盘剩余空间约束：先实时查询剩余空间做预检
+      try {
+        const { availableBytes } = await api.getDiskSpace();
+        const spaceError = checkDiskSpace(file, availableBytes);
+        if (spaceError) { toast(spaceError, 'error'); return; }
+      } catch {
+        // 查不到剩余空间不阻塞上传，由后端写盘时把关
+      }
+      const formData = new FormData();
+      formData.append('file', file);
       const data = await api.uploadFile(formData);
       await fetchUploadedFiles();
       setFileName('');
       fileInputRef.current = null;
       await pulseSuccess(uploadControlsRef);
       toast(data.message || '上传成功', 'success');
-    } catch { toast('上传失败', 'error'); }
+    } catch (error) {
+      // 展示后端的具体原因（如「存储空间不足（当前剩余约 X）」）
+      toast(error?.message || '上传失败', 'error');
+    }
     finally   { setIsLoading(false); }
   };
 

@@ -1,4 +1,5 @@
 const logger = require('../config/logger');
+const { formatBytes } = require('../utils/diskSpace');
 
 // 全局错误处理中间件
 function errorHandler(err, req, res, next) {
@@ -9,10 +10,15 @@ function errorHandler(err, req, res, next) {
     return res.status(400).json({ message: 'Invalid JSON body' });
   }
 
-  // Multer 文件大小超限
+  // Multer 文件大小超限——上传不再有固定上限，触发即意味着写到磁盘剩余空间耗尽，
+  // multer.js 会把探测时的剩余空间挂在 error.availableBytes 上
   if (err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({
-      message: 'File too large',
+    const free =
+      typeof err.availableBytes === 'number'
+        ? `（当前剩余约 ${formatBytes(err.availableBytes)}）`
+        : '';
+    return res.status(507).json({
+      message: `存储空间不足${free}，请清理后重试`,
     });
   }
 

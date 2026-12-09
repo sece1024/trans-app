@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { formatFileSize, checkFileSize } from '../src/utils/uploadHelpers';
+import { formatFileSize, checkDiskSpace } from '../src/utils/uploadHelpers';
 
 describe('formatFileSize', () => {
   test('formats zero bytes', () => {
@@ -15,12 +15,20 @@ describe('formatFileSize', () => {
   });
 });
 
-describe('checkFileSize', () => {
-  test('accepts files under the 100MB limit', () => {
-    expect(checkFileSize({ size: 100 })).toBeNull();
+describe('checkDiskSpace', () => {
+  test('accepts files that fit in the remaining space', () => {
+    expect(checkDiskSpace({ size: 100 }, 1000)).toBeNull();
   });
 
-  test('rejects files over the 100MB limit', () => {
-    expect(checkFileSize({ size: 100 * 1024 * 1024 + 1 })).toContain('文件过大');
+  test('rejects files larger than the remaining space with both sizes in the message', () => {
+    const message = checkDiskSpace({ size: 1024 }, 512);
+    expect(message).toContain('当前剩余空间');
+    expect(message).toContain(formatFileSize(1024));
+    expect(message).toContain(formatFileSize(512));
+  });
+
+  test('does not block when the remaining space is unknown', () => {
+    expect(checkDiskSpace({ size: 100 }, undefined)).toBeNull();
+    expect(checkDiskSpace({ size: 100 }, null)).toBeNull();
   });
 });

@@ -1,5 +1,4 @@
 import { copyToClipboard } from './copyToClipboard';
-import { MAX_FILE_SIZE } from './uploadLimits';
 
 export async function downloadFile(url, filename) {
   // 先 HEAD 探测状态：anchor 点击不会暴露 404 等错误，
@@ -31,9 +30,13 @@ export function formatFileSize(bytes) {
   return `${size} ${units[i]}`;
 }
 
-export function checkFileSize(file) {
-  if (file.size > MAX_FILE_SIZE) {
-    return `文件过大，最大支持 ${formatFileSize(MAX_FILE_SIZE)}`;
+// 上传没有固定大小上限，只受磁盘剩余空间约束：
+// availableBytes 来自 GET /api/disk-space，文件放不下时返回提示（否则 null）。
+// 查不到剩余空间（接口失败）时不拦截，交由后端把关。
+export function checkDiskSpace(file, availableBytes) {
+  if (typeof availableBytes !== 'number') return null;
+  if (file.size > availableBytes) {
+    return `文件 ${formatFileSize(file.size)} 超过当前剩余空间 ${formatFileSize(availableBytes)}，请清理后重试`;
   }
   return null;
 }

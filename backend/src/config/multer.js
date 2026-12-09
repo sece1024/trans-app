@@ -4,7 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const decodeFilename = require('../utils/decodeFilename');
 const { UPLOAD_BASE } = require('./paths');
-const { MAX_FILE_SIZE, MAX_IMAGE_SIZE } = require('./limits');
+const { getAvailableBytes } = require('../utils/diskSpace');
+
+// 上传前要求的最低剩余空间余量：低于它直接 507 拒绝，
+// 避免把磁盘写到最后一字节导致 SQLite / 日志无处可写。
+const MIN_UPLOAD_FREE_BYTES = 1024 * 1024; // 1MB
 
 // 确保上传目录存在
 function ensureDir(dir) {
@@ -54,34 +58,51 @@ const imageStorage = createStorage('images', (originalName) => {
   return `${Date.now()}-${originalName}`;
 });
 
-// 文件上传实例（限制 100MB）
-const fileUpload = multer({
-  storage: fileStorage.storage,
-  limits: {
-    fileSize: MAX_FILE_SIZE,
-  },
-});
+// 图片只接受 image/* MIME（与大小无关，仍然生效）
+const imageFileFilter = (req, file, cb) => {
+  if (file.mimetype.startsWith('image/')) {
+    cb(null, true);
+  } else {
+    cb(Object.assign(new Error('Only image files are allowed'), { code: 'INVALID_IMAGE_TYPE' }));
+  }
+};
 
-// 图片上传实例（带类型和大小限制）
-const imageUpload = multer({
-  storage: imageStorage.storage,
-  fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(Object.assign(new Error('Only image files are allowed'), { code: 'INVALID_IMAGE_TYPE' }));
-    }
-  },
-  limits: {
-    fileSize: MAX_IMAGE_SIZE,
-  },
-});
+// 上传中间件工厂：不设固定大小上限，每个请求按「当前磁盘剩余空间」动态设置
+// multer 的 fileSize —— 空间足够即可上传，写满前由 busboy 截断并以
+// LIMIT_FILE_SIZE 上抛（errorHandler 转 507 并提示剩余空间）。
+// statfs 失败时不设上限，由 ENOSPC 兜底（errorHandler 同样返回 507）。
+function createUpload(uploadDir, storage, fileFilter) {
+  return {
+    single(fieldName) {
+      return (req, res, next) => {
+        let availableBytes = null;
+        try {
+          availableBytes = getAvailableBytes(uploadDir);
+        } catch (error) {
+          logger.warn('[multer] statfs failed, upload without size limit:', error);
+        }
+        const options = { storage };
+        if (fileFilter) options.fileFilter = fileFilter;
+        if (availableBytes !== null) options.limits = { fileSize: availableBytes };
+        multer(options).single(fieldName)(req, res, (error) => {
+          if (error && error.code === 'LIMIT_FILE_SIZE') {
+            // 附上探测时的剩余空间，供 errorHandler 生成提示
+            error.availableBytes = availableBytes;
+          }
+          next(error);
+        });
+      };
+    },
+  };
+}
+
+const fileUpload = createUpload(fileStorage.uploadDir, fileStorage.storage);
+const imageUpload = createUpload(imageStorage.uploadDir, imageStorage.storage, imageFileFilter);
 
 module.exports = {
   fileUpload,
   imageUpload,
   fileDir: fileStorage.uploadDir,
   imageDir: imageStorage.uploadDir,
-  MAX_FILE_SIZE,
-  MAX_IMAGE_SIZE,
+  MIN_UPLOAD_FREE_BYTES,
 };

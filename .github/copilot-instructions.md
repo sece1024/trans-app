@@ -76,8 +76,8 @@ src/hooks/useResourceList.js  → domain hook on top of usePaginatedList: shared
 src/api/client.js     → single fetch wrapper (api object); throws ApiError on non-OK responses
 src/context/          → ToastContext (useToast hook; toast(message, type))
 src/utils/animations.js  → Framer Motion variants (containerVariants, cardVariants) used across pages
-src/utils/uploadHelpers.js → downloadFile(), copyLink() — use these, not raw fetch/anchor
-src/utils/uploadLimits.js  → front-end mirror of backend src/config/limits.js (MAX_FILE_SIZE / MAX_IMAGE_SIZE / MAX_CLIPBOARD_LENGTH / DEFAULT_MAX_CLIPBOARD_HISTORY / MAX_CATEGORY_LENGTH); drift is caught by backend/test/limits.test.js; the clipboard history cap itself comes from /api/server-info
+src/utils/uploadHelpers.js → downloadFile(), copyLink(), checkDiskSpace(file, availableBytes) — use these, not raw fetch/anchor
+src/utils/uploadLimits.js  → front-end mirror of backend src/config/limits.js (MAX_CLIPBOARD_LENGTH / DEFAULT_MAX_CLIPBOARD_HISTORY / MAX_CATEGORY_LENGTH — no file/image size caps: uploads are limited only by free disk space); drift is caught by backend/test/limits.test.js; the clipboard history cap itself comes from /api/server-info
 src/utils/detectCategory.js → detectCategory(text) suggests a clipboard category (magnet → torrent, single http(s) URL → Link), used as an editable default in SharedClipboard
 src/utils/clipboardCategories.js → pure clipboard-category logic: normalizeCategoryInput / sameCategory (mirror the backend normalizer), buildCategoryChips (filter-bar chips incl. the no-dead-end placeholders), getSafeStorage + read/writeStoredCategoryFilter (remembers the active filter)
 src/utils/formatClipTime.js → formatClipTime(iso, now) compact card timestamp (刚刚 / N 分钟前 / HH:mm / 昨天 HH:mm / M月D日); formatClipTimeExact for the title tooltip
@@ -123,7 +123,7 @@ Styles are split under `frontend/src/styles/`, organised into named `@layer` blo
 - **Filename validation**: `isValidFilename()` also rejects control characters (`\x00-\x1f`) so paths fail as 400 instead of making `fs` throw a bare 500; multer strips directory components at upload (busboy `basename`) and replaces control chars in stored names.
 - **Database model**: `ContentItem` in `src/db/ContentItem.js` uses `bun:sqlite` prepared statements (not an ORM). Table name is `Contents`, ordered by `rowid DESC`. Methods: `ContentItem.create()`, `ContentItem.findAll({ limit, category })`, `ContentItem.findAllAfter(cursor, limit, category)`, `ContentItem.count({ category })`, `ContentItem.categorySummary()`, `ContentItem.updateCategory(id, category)`, `ContentItem.destroy(id)`. `destroy()` uses `SELECT changes()` to get the affected row count since `bun:sqlite`'s `stmt.run()` returns `undefined`.
 - **CORS / Origin guard**: exact hostname match only — `localhost`, `[::1]`, 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16. Prefix regexes are forbidden (`localhost.evil.com` must be rejected).
-- **Image upload limit**: 5 MB enforced by multer; non-image MIME types are rejected.
+- **Upload size limit**: no fixed cap for files or images — only free disk space. `config/multer.js` sets multer's `fileSize` per request to the current available bytes, so `LIMIT_FILE_SIZE` means the disk filled up and `errorHandler.js` answers 507 with the remaining space (`error.availableBytes`). `middleware/requireDiskSpace.js` rejects early with 507 below `MIN_UPLOAD_FREE_BYTES` (1 MB). The frontend pre-checks via `GET /api/disk-space` with `checkDiskSpace()` before uploading. Non-image MIME types are still rejected for images.
 - **Category identity**: `utils/normalizeCategory.js` applies Unicode NFC + whitespace collapse; identity ignores case (`COLLATE NOCASE` in `db/ContentItem.js`), so `Link`/`link` is one category. The display spelling follows the newest entry (`resolveCategory()`), and `categorySummary()` aggregates in JS so it cannot split on case.
 - **Clipboard history cap**: `MAX_CLIPBOARD_HISTORY` in `src/config/limits.js` — default 50 (`DEFAULT_MAX_CLIPBOARD_HISTORY`, mirrored by `frontend/src/utils/uploadLimits.js` and checked by `test/limits.test.js`), overridable by the `MAX_CLIPBOARD_HISTORY` env var through `utils/envInt.js` (invalid values warn and fall back, clamped to 1–1000). The effective value is published on `GET /api/server-info` as `maxClipboardHistory`, and the frontend reads it from there instead of hardcoding.
 - **Clipboard limit**: single clipboard entry capped at 10000 chars (`MAX_CLIPBOARD_LENGTH` in `src/config/limits.js`) and `deviceInfo` at 256 chars (`MAX_DEVICE_INFO_LENGTH` in `clipboardRoutes.js`); violations return 400. The SSE endpoint `/api/clipboard/events` allows at most 64 concurrent clients (`MAX_CLIENTS` in `services/clipboardEvents.js`), extra connections get 503. Events carry the change (`type` + `item`/`id`/`category`/`originId`) and write requests send `X-Client-Id`, so clients patch their list locally and ignore their own echo (`frontend/src/utils/clipboardListPatch.js`) instead of refetching the first page.
@@ -155,7 +155,7 @@ List endpoints (`GET /api/files`, `/api/images`, `/api/clipboard`) accept `?limi
 ### Files
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/files/upload` | Upload file |
+| POST | `/api/files/upload` | Upload file (no size cap, limited by free disk space) |
 | GET | `/api/files` | List files (paginated) |
 | GET | `/api/files/:fileName` | Serve file content inline (CSP sandbox) |
 | GET | `/api/download/:fileName` | Download file (attachment) |
@@ -165,7 +165,7 @@ List endpoints (`GET /api/files`, `/api/images`, `/api/clipboard`) accept `?limi
 ### Images
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/images/upload` | Upload image (5 MB, image MIME only) |
+| POST | `/api/images/upload` | Upload image (image MIME only; no size cap, limited by free disk space) |
 | GET | `/api/images` | List images (paginated) |
 | GET | `/api/images/:filename` | Serve image |
 | GET | `/api/images/download/:filename` | Download image |
@@ -187,6 +187,7 @@ List endpoints (`GET /api/files`, `/api/images`, `/api/clipboard`) accept `?limi
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/server-info` | Server IP, port info |
+| GET | `/api/disk-space` | Upload filesystem free bytes (`{ availableBytes }`), fresh per call for the upload pre-check |
 
 ## Adding New Features
 

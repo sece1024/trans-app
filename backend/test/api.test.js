@@ -131,7 +131,8 @@ test('rejects non-image upload with 400', async () => {
   expect(res.status).toBe(400);
 });
 
-test('rejects oversized image with 400', async () => {
+// 没有固定图片大小上限：磁盘空间足够时，超过旧 5MB 上限的图片也能上传
+test('accepts image larger than the old 5MB cap when disk has space', async () => {
   const form = new FormData();
   form.append(
     'image',
@@ -139,7 +140,17 @@ test('rejects oversized image with 400', async () => {
     'big.png'
   );
   const res = await fetch(`${base}/api/images/upload`, { method: 'POST', body: form });
-  expect(res.status).toBe(400);
+  expect(res.status).toBe(200);
+  const uploaded = await res.json();
+  expect(uploaded.filename).toBeTruthy();
+});
+
+test('disk-space reports available bytes for the upload pre-check', async () => {
+  const res = await fetch(`${base}/api/disk-space`);
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(typeof body.availableBytes).toBe('number');
+  expect(body.availableBytes).toBeGreaterThan(0);
 });
 
 test('clipboard category save → filter → patch round trip', async () => {

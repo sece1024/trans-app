@@ -114,4 +114,6 @@ export const api = {
 
   // System
   getServerInfo: () => request('/server-info'),
+  // 上传前预检用的实时磁盘剩余空间（不能走 server-info 缓存）
+  getDiskSpace: () => request('/disk-space'),
 };

@@ -19,10 +19,10 @@ const requireDiskSpace = require('../middleware/requireDiskSpace');
  *
  * @param {Object} opts
  * @param {string} opts.basePath         资源路径前缀，如 '/files'
- * @param {Object} opts.upload           multer 上传实例（fileUpload / imageUpload）
+ * @param {Object} opts.upload           上传中间件（config/multer 的 fileUpload / imageUpload）
  * @param {string} opts.uploadField      表单字段名，如 'file' / 'image'
  * @param {string} opts.uploadDir        上传目录
- * @param {number} opts.maxSize          上传前磁盘空间检查阈值
+ * @param {number} opts.minFreeBytes     上传前要求的最低剩余空间（低于即 507）
  * @param {Object} opts.service          FileService 实例
  * @param {string} [opts.downloadPath]   下载路径，默认 `${basePath}/download/:filename`
  * @param {boolean} [opts.batchDelete]   是否挂载批量删除（仅文件有此接口）
@@ -33,7 +33,7 @@ function buildCrudRouter({
   upload,
   uploadField,
   uploadDir,
-  maxSize,
+  minFreeBytes,
   service,
   downloadPath = `${basePath}/download/:filename`,
   batchDelete = false,
@@ -42,10 +42,10 @@ function buildCrudRouter({
   const router = express.Router();
   const notFoundMessage = `${resourceName} not found`;
 
-  // 上传
+  // 上传：先做最低剩余空间快速检查；实际大小上限由 upload 中间件按剩余空间动态设置
   router.post(
     `${basePath}/upload`,
-    requireDiskSpace(uploadDir, maxSize),
+    requireDiskSpace(uploadDir, minFreeBytes),
     upload.single(uploadField),
     (req, res, next) => {
       try {

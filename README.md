@@ -32,7 +32,7 @@ trans-app/
 │       ├── hooks/             # 列表逻辑（usePaginatedList 分页、useResourceList 资源列表）
 │       ├── context/           # ToastContext
 │       ├── styles/            # 按 @layer 组织的样式（tokens / base / components / animations）
-│       └── utils/             # 动画、剪贴板分类/复制、时间格式、文件图标、上传限制等辅助函数
+│       └── utils/             # 动画、剪贴板分类/复制、时间格式、文件图标、磁盘空间检查等辅助函数
 ├── backend/                   # Express 后端
 │   ├── scripts/               # 构建脚本（build.mjs，交叉编译）
 │   ├── test/                  # 后端测试（bun:test）
@@ -187,7 +187,7 @@ data/
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/files/upload` | 上传文件 |
+| POST | `/api/files/upload` | 上传文件（无固定大小上限，仅受磁盘剩余空间限制） |
 | GET | `/api/files` | 文件列表（分页） |
 | GET | `/api/files/:filename` | 获取文件内容（内联返回） |
 | GET | `/api/download/:filename` | 下载文件 |
@@ -198,7 +198,7 @@ data/
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/images/upload` | 上传图片（5 MB 限制，仅限图片 MIME） |
+| POST | `/api/images/upload` | 上传图片（无固定大小上限，仅限图片 MIME；大小只受磁盘剩余空间限制） |
 | GET | `/api/images` | 图片列表（分页） |
 | GET | `/api/images/:filename` | 获取图片 |
 | GET | `/api/images/download/:filename` | 下载图片 |
@@ -220,6 +220,7 @@ data/
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/server-info` | 服务器信息（IP、端口等） |
+| GET | `/api/disk-space` | 上传目录所在文件系统的剩余空间（`{ availableBytes }`，上传前预检用） |
 
 ## 安全说明
 

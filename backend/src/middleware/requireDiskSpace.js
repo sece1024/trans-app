@@ -1,6 +1,4 @@
-const { getAvailableBytes } = require('../utils/diskSpace');
-
-const MB = 1024 * 1024;
+const { getAvailableBytes, formatBytes } = require('../utils/diskSpace');
 
 // 上传前检查磁盘剩余空间：低于阈值时返回 507，避免写盘中途失败。
 // dir：需要检查的上传目录（其所在文件系统的可用空间）。
@@ -11,7 +9,7 @@ function requireDiskSpace(dir, minBytes) {
       const free = getAvailableBytes(dir);
       if (free < minBytes) {
         return res.status(507).json({
-          message: `存储空间不足（剩余约 ${Math.floor(free / MB)} MB），请清理后重试`,
+          message: `存储空间不足（当前剩余约 ${formatBytes(free)}），请清理后重试`,
         });
       }
       next();

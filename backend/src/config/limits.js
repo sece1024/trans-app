@@ -4,8 +4,9 @@
 // 后端独有且与校验逻辑强耦合的限额（deviceInfo、分页、SSE）留在各自模块。
 const readPositiveInt = require('../utils/envInt');
 
-const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB，文件上传上限
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB，图片上传上限
+// 文件/图片上传没有固定大小上限：唯一约束是磁盘剩余空间，
+// 由 config/multer.js 按请求动态设置 fileSize（见 middleware/requireDiskSpace）。
+
 const MAX_CLIPBOARD_LENGTH = 10000; // 单条剪贴板字符数上限
 const MAX_CATEGORY_LENGTH = 32; // 单个剪贴板分类名长度上限
 
@@ -23,8 +24,6 @@ const MAX_CLIPBOARD_HISTORY = readPositiveInt({
 });
 
 module.exports = {
-  MAX_FILE_SIZE,
-  MAX_IMAGE_SIZE,
   MAX_CLIPBOARD_LENGTH,
   MAX_CATEGORY_LENGTH,
   DEFAULT_MAX_CLIPBOARD_HISTORY,
